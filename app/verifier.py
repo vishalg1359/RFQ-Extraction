@@ -2,30 +2,59 @@ from __future__ import annotations
 
 import re
 
+from app.catalog import lookup_part, manufacturer_matches
 from app.schemas import IngestResult, RfqResult
 
 
 def add_grounding_warnings(result: IngestResult, source_text: str) -> IngestResult:
-    """Option A-lite: flag extracted parts/quantities that do not appear in the source text.
+    """Option A + C: catch invented or mis-transcribed parts before the ERP.
 
-    This is deliberately simple. It surfaces likely hallucinations without silently dropping data.
+    Every extracted line item is checked against two independent references:
+    the source email/attachment text (grounding) and the canonical parts
+    catalog (normalization). Nothing is dropped; anything suspicious is
+    surfaced as a warning for a human reviewer.
     """
     if not isinstance(result, RfqResult):
         return result
 
-    source_lower = source_text.lower()
+    source_norm = _normalize(source_text)
     warnings = list(result.warnings)
 
     for item in result.lineItems:
         part = item.partNumber.strip()
-        if part and part.lower() not in source_lower:
-            warnings.append(f"Extracted part number '{part}' was not found verbatim in the source text.")
+        in_source = bool(part) and _normalize(part) in source_norm
+        catalog_part = lookup_part(part)
+
+        if part and not in_source and catalog_part is None:
+            warnings.append(
+                f"Part '{part}' was not found in the source text or the parts catalog; "
+                "verify it was not invented before sending to ERP."
+            )
+        elif part and not in_source and catalog_part is not None:
+            warnings.append(
+                f"Part '{part}' is a known catalog part but did not appear verbatim in the source text."
+            )
 
         if item.quantity and not _quantity_appears(item.quantity, source_text):
-            warnings.append(f"Quantity {item.quantity} for part '{part}' was not found verbatim in the source text.")
+            warnings.append(
+                f"Quantity {item.quantity} for part '{part}' was not found verbatim in the source text; "
+                "it may be aggregated or computed (e.g. per-board) — verify."
+            )
+
+        if catalog_part and item.manufacturer and not manufacturer_matches(
+            item.manufacturer, catalog_part.manufacturer
+        ):
+            warnings.append(
+                f"Manufacturer '{item.manufacturer}' for part '{part}' does not match the catalog "
+                f"canonical '{catalog_part.manufacturer}'."
+            )
 
     result.warnings = _dedupe(warnings)
     return result
+
+
+def _normalize(value: str) -> str:
+    return " ".join(value.lower().split())
 
 
 def _quantity_appears(quantity: int, source_text: str) -> bool:

@@ -282,11 +282,6 @@ def _normalize_priority(priority: str) -> str:
     if cleaned not in {"low", "medium", "high", "urgent"}:
         return "medium"
 
-    # In this app's contract, "high" is the default mapping for normal rush
-    # delivery. "urgent" is reserved for emergency-level language.
-    if cleaned == "urgent":
-        return "high"
-
     return cleaned
 
 
