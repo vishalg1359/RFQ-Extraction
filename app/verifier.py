@@ -18,11 +18,14 @@ def add_grounding_warnings(result: IngestResult, source_text: str) -> IngestResu
         return result
 
     source_norm = _normalize(source_text)
+    source_loose = _norm_loose(source_text)
     warnings = list(result.warnings)
 
     for item in result.lineItems:
         part = item.partNumber.strip()
-        in_source = bool(part) and _normalize(part) in source_norm
+        in_source = bool(part) and (
+            _normalize(part) in source_norm or _norm_loose(part) in source_loose
+        )
         catalog_part = lookup_part(part)
 
         if part and not in_source and catalog_part is None:
@@ -55,6 +58,14 @@ def add_grounding_warnings(result: IngestResult, source_text: str) -> IngestResu
 
 def _normalize(value: str) -> str:
     return " ".join(value.lower().split())
+
+
+def _norm_loose(value: str) -> str:
+    """Punctuation/space-insensitive form, matching the catalog's MPN key.
+
+    Lets 'AMS1117-3.3' ground against 'AMS1117 3.3' instead of false-flagging.
+    """
+    return "".join(char for char in value.lower() if char.isalnum())
 
 
 def _quantity_appears(quantity: int, source_text: str) -> bool:

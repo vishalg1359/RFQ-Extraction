@@ -40,7 +40,14 @@ async def ingest_raw_email(request: Request):
             detail="Request body must contain raw .eml bytes",
         )
 
-    result = _process_email(raw_bytes, filename=None)
+    try:
+        result = _process_email(raw_bytes, filename=None)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Extraction failed: {exc}",
+        ) from exc
+
     return result.model_dump(mode="json")
 
 
