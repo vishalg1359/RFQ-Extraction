@@ -29,6 +29,13 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue(manufacturer_matches("TI", "Texas Instruments"))
         self.assertFalse(manufacturer_matches("International Rectifier", "Infineon Technologies"))
 
+    def test_manufacturer_short_and_full_spelling_match(self):
+        # Robust to the catalog using a shorter or longer canonical spelling,
+        # even for makers with no alias-table entry (exercises the prefix path).
+        self.assertTrue(manufacturer_matches("Diodes", "Diodes Incorporated"))
+        self.assertTrue(manufacturer_matches("Diodes Incorporated", "Diodes"))
+        self.assertFalse(manufacturer_matches("Diodes", "Diotec"))
+
 
 class VerifierTests(unittest.TestCase):
     def test_non_rfq_passes_through(self):
@@ -49,6 +56,14 @@ class VerifierTests(unittest.TestCase):
         result = _rfq([{"partNumber": "LM358N", "quantity": 500}])
         out = add_grounding_warnings(result, "qty 500 of the usual op-amp")
         self.assertTrue(any("known catalog part" in w for w in out.warnings))
+
+    def test_grounding_is_punctuation_insensitive(self):
+        # 'AMS1117-3.3' should ground against 'AMS1117 3.3' in the source,
+        # not produce a spurious "not found" warning.
+        result = _rfq([{"partNumber": "AMS1117-3.3", "quantity": 200}])
+        out = add_grounding_warnings(result, "Need AMS1117 3.3 regulator, qty 200")
+        self.assertFalse(any("was not found" in w for w in out.warnings))
+        self.assertFalse(any("did not appear verbatim" in w for w in out.warnings))
 
     def test_manufacturer_mismatch_is_flagged(self):
         result = _rfq([{"partNumber": "IRFZ44N", "manufacturer": "International Rectifier", "quantity": 100}])

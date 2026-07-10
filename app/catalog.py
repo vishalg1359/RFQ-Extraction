@@ -72,4 +72,23 @@ def canonical_manufacturer(name: str) -> str:
 
 
 def manufacturer_matches(extracted: str, catalog_name: str) -> bool:
-    return _norm_name(canonical_manufacturer(extracted)) == _norm_name(catalog_name)
+    """True when the extracted manufacturer refers to the catalog's maker.
+
+    Both sides are resolved through the alias table, then compared tolerant of
+    short-vs-full spellings ("Infineon" vs "Infineon Technologies"), so the
+    check does not silently break if the catalog uses a shorter canonical name.
+    """
+    a = _norm_name(canonical_manufacturer(extracted))
+    b = _norm_name(canonical_manufacturer(catalog_name))
+
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+
+    return _is_word_prefix(a, b) or _is_word_prefix(b, a)
+
+
+def _is_word_prefix(short: str, long: str) -> bool:
+    """True when `short` is `long` truncated at a word boundary."""
+    return long.startswith(short + " ")
