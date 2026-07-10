@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RFQ Data Ingestion</title>
+
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --text: #172033;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --soft-border: #eef0f4;
+      --brand: #2563eb;
+      --brand-dark: #1d4ed8;
+      --green-bg: #ecfdf5;
+      --green-text: #047857;
+      --gray-bg: #f3f4f6;
+      --gray-text: #374151;
+      --red-text: #b91c1c;
+      --shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+      --radius: 18px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background:
+        radial-gradient(circle at top left, rgba(37, 99, 235, 0.10), transparent 32rem),
+        linear-gradient(180deg, #f8fafc 0%, var(--bg) 100%);
+      color: var(--text);
+    }
+
+    .page {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 36px 28px 56px;
+    }
+
+    .hero {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      color: var(--brand);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 42px;
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+    }
+
+    .subtitle {
+      max-width: 820px;
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 17px;
+      line-height: 1.55;
+    }
+
+    .metric-card {
+      min-width: 180px;
+      padding: 20px;
+      background: rgba(255, 255, 255, 0.75);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .metric-value {
+      margin-top: 8px;
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+    }
+
+    .stack {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    .panel {
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 22px 24px;
+      border-bottom: 1px solid var(--soft-border);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .panel-copy {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .panel-body {
+      padding: 24px;
+    }
+
+    .upload-box {
+      border: 1.5px dashed #cbd5e1;
+      border-radius: 16px;
+      padding: 22px;
+      background: #f8fafc;
+    }
+
+    input[type="file"] {
+      width: 100%;
+      padding: 14px;
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 14px;
+    }
+
+    .button-row {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-weight: 800;
+      cursor: pointer;
+      font-size: 13px;
+      transition: transform 0.12s ease, background 0.12s ease, opacity 0.12s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .primary-button {
+      background: var(--brand);
+      color: white;
+      padding: 12px 16px;
+      font-size: 14px;
+    }
+
+    .primary-button:hover {
+      background: var(--brand-dark);
+    }
+
+    .secondary-button {
+      background: var(--gray-bg);
+      color: var(--gray-text);
+      border: 1px solid var(--border);
+    }
+
+    .clear-button {
+      background: #fff;
+      color: var(--red-text);
+      border: 1px solid #fecaca;
+    }
+
+    .progress-panel {
+      display: none;
+      margin-top: 18px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      background: white;
+    }
+
+    .progress-panel.active {
+      display: block;
+    }
+
+    .progress-summary {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--soft-border);
+      font-size: 14px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .progress-bar-shell {
+      height: 8px;
+      background: #eef2ff;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--brand);
+      transition: width 0.2s ease;
+    }
+
+    .progress-list {
+      max-height: 280px;
+      overflow: auto;
+    }
+
+    .progress-item {
+      padding: 12px 16px;
+      border-top: 1px solid var(--soft-border);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .progress-name {
+      font-family: var(--mono);
+      color: var(--text);
+      overflow-wrap: anywhere;
+    }
+
+    .progress-state {
+      white-space: nowrap;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .progress-state.done {
+      color: var(--green-text);
+    }
+
+    .progress-state.failed {
+      color: var(--red-text);
+    }
+
+    .banner {
+      margin-bottom: 18px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      font-size: 14px;
+      font-weight: 650;
+    }
+
+    .results-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 22px 24px;
+      border-bottom: 1px solid var(--soft-border);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 1100px;
+    }
+
+    th {
+      text-align: left;
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 14px 16px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th.sortable {
+      cursor: pointer;
+      user-select: none;
+    }
+
+    th.sortable:hover {
+      color: var(--brand);
+    }
+
+    th .sort-indicator {
+      margin-left: 5px;
+      color: #94a3b8;
+    }
+
+    td {
+      vertical-align: top;
+      padding: 16px;
+      border-bottom: 1px solid var(--soft-border);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .file-name {
+      font-family: var(--mono);
+      font-size: 13px;
+      overflow-wrap: anywhere;
+      color: #111827;
+      margin-bottom: 10px;
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .action-button {
+      background: #eef2ff;
+      color: #3730a3;
+      border: 1px solid #c7d2fe;
+      padding: 7px 9px;
+      font-size: 12px;
+    }
+
+    .source-button {
+      background: #f8fafc;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-weight: 800;
+      font-size: 12px;
+      white-space: nowrap;
+      margin-bottom: 8px;
+    }
+
+    .status.rfq {
+      background: var(--green-bg);
+      color: var(--green-text);
+    }
+
+    .status.not-rfq {
+      background: var(--gray-bg);
+      color: var(--gray-text);
+    }
+
+    .confidence {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .cell-title {
+      font-weight: 800;
+      color: #111827;
+      margin-bottom: 4px;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .line-items {
+      display: grid;
+      gap: 10px;
+      max-width: 430px;
+    }
+
+    .line-item {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--soft-border);
+      background: #fbfdff;
+    }
+
+    .part-number {
+      font-weight: 850;
+      color: #111827;
+      overflow-wrap: anywhere;
+    }
+
+    .part-meta {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 3px;
+    }
+
+    .part-prose {
+      color: #4b5563;
+      font-size: 13px;
+      margin-top: 6px;
+    }
+
+    .review-cell {
+      max-width: 360px;
+      color: #4b5563;
+    }
+
+    .warning-list {
+      margin: 0;
+      padding-left: 18px;
+      color: #4b5563;
+    }
+
+    .warning-list li {
+      margin: 0 0 6px;
+    }
+
+    .empty-state {
+      padding: 54px 24px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    dialog {
+      width: min(1040px, calc(100vw - 36px));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 24px 70px rgba(15, 23, 42, 0.28);
+      padding: 0;
+      overflow: hidden;
+    }
+
+    dialog::backdrop {
+      background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-header {
+      padding: 18px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      border-bottom: 1px solid var(--border);
+      background: #f8fafc;
+    }
+
+    .modal-title {
+      font-weight: 850;
+      letter-spacing: -0.02em;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .modal-body {
+      padding: 0;
+      background: #0f172a;
+    }
+
+    pre {
+      margin: 0;
+      padding: 22px;
+      overflow: auto;
+      max-height: 72vh;
+      color: #dbeafe;
+      font-size: 13px;
+      line-height: 1.55;
+      font-family: var(--mono);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .small-note {
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 980px) {
+      .hero {
+        flex-direction: column;
+      }
+
+      h1 {
+        font-size: 34px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="page">
+    <section class="hero">
+      <div>
+        <div class="eyebrow">RFQ Data Ingestion</div>
+        <h1>Operator dashboard</h1>
+        <p class="subtitle">
+          Upload raw customer emails, classify RFQs, and review extracted customer details,
+          request metadata, requested parts, review issues, source, and extraction before
+          anything reaches the ERP.
+        </p>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-label">Ingested emails</div>
+        <div class="metric-value">{{ items|length }}</div>
+      </div>
+    </section>
+
+    {% if processed is not none %}
+      <div class="banner">
+        Processed {{ processed }} file(s).
+        {% if empty != "0" %} Empty: {{ empty }}.{% endif %}
+        {% if failed != "0" %} Failed: {{ failed }}.{% endif %}
+      </div>
+    {% endif %}
+
+    <section class="stack">
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Upload emails</h2>
+          <p class="panel-copy">
+            Select one or many raw <code>.eml</code> files. The browser sends each file as its own
+            request so progress updates as files finish.
+          </p>
+        </div>
+
+        <div class="panel-body">
+          <form id="upload-form" class="upload-box">
+            <input
+              id="file-input"
+              type="file"
+              name="files"
+              accept=".eml,message/rfc822"
+              multiple
+              required
+            />
+
+            <div class="button-row">
+              <button id="upload-button" type="submit" class="primary-button">
+                Ingest selected emails
+              </button>
+            </div>
+
+            <p class="small-note">
+              Review <strong>Source</strong> to see the parsed customer email and attachment text,
+              then review <strong>Extraction</strong> to see the structured result that would be sent downstream.
+            </p>
+          </form>
+
+          <div id="progress-panel" class="progress-panel">
+            <div class="progress-summary">
+              <span id="progress-label">Preparing upload…</span>
+              <span id="progress-count">0 / 0</span>
+            </div>
+            <div class="progress-bar-shell">
+              <div id="progress-bar" class="progress-bar"></div>
+            </div>
+            <div id="progress-list" class="progress-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="results-header">
+          <div>
+            <h2 class="panel-title">Ingested results</h2>
+            <p class="panel-copy">
+              Click column headers to sort. Non-RFQs stay visible so operators can audit skipped emails.
+            </p>
+          </div>
+
+          <form action="/clear-results" method="post">
+            <button type="submit" class="clear-button">Clear results</button>
+          </form>
+        </div>
+
+        {% if items|length == 0 %}
+          <div class="empty-state">
+            No emails ingested yet. Upload one or more <code>.eml</code> files to begin.
+          </div>
+        {% else %}
+          <div class="table-wrap">
+            <table id="results-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-sort-key="file">Email <span class="sort-indicator"></span></th>
+                  <th class="sortable" data-sort-key="classification">Classification <span class="sort-indicator"></span></th>
+                  <th class="sortable" data-sort-key="confidence">Confidence <span class="sort-indicator"></span></th>
+                  <th class="sortable" data-sort-key="customer">Customer / Sender <span class="sort-indicator"></span></th>
+                  <th class="sortable" data-sort-key="company">Company <span class="sort-indicator"></span></th>
+                  <th class="sortable" data-sort-key="priority">RFQ details <span class="sort-indicator"></span></th>
+                  <th class="sortable" data-sort-key="parts">Requested parts <span class="sort-indicator"></span></th>
+                  <th>Review / Issues</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {% for item in items %}
+                  {% set result = item.result %}
+                  {% set meta = item.sourceMeta or {} %}
+                  {% set source_text = item.sourceText or "Source text was not stored for this older ingestion result." %}
+                  <tr
+                    data-file="{{ (item.filename or 'raw-email.eml')|lower }}"
+                    data-classification="{{ 'rfq' if result.isRfq else 'not rfq' }}"
+                    data-confidence="{{ result.confidence or 0 }}"
+                    data-customer="{{ (result.customer.name if result.isRfq else meta.get('from', ''))|default('', true)|lower }}"
+                    data-company="{{ (result.customer.company if result.isRfq else '')|default('', true)|lower }}"
+                    data-priority="{{ (result.request.priority if result.isRfq else '')|default('', true)|lower }}"
+                    data-parts="{{ (result.lineItems|length if result.isRfq and result.lineItems else 0) }}"
+                  >
+                    <td>
+                      <div class="file-name">{{ item.filename or "raw-email.eml" }}</div>
+
+                      <script type="application/json" id="json-{{ loop.index }}">
+{{ result | tojson(indent=2) }}
+                      </script>
+
+                      <script type="application/json" id="source-{{ loop.index }}">
+{{ source_text | tojson }}
+                      </script>
+
+                      <div class="action-row">
+                        <button
+                          type="button"
+                          class="action-button source-button"
+                          data-modal-kind="source"
+                          data-content-id="source-{{ loop.index }}"
+                          data-filename="{{ item.filename or 'raw-email.eml' }}"
+                        >
+                          Source
+                        </button>
+
+                        <button
+                          type="button"
+                          class="action-button"
+                          data-modal-kind="json"
+                          data-content-id="json-{{ loop.index }}"
+                          data-filename="{{ item.filename or 'raw-email.eml' }}"
+                        >
+                          Extraction
+                        </button>
+                      </div>
+                    </td>
+
+                    <td>
+                      {% if result.isRfq %}
+                        <span class="status rfq">RFQ</span>
+                      {% else %}
+                        <span class="status not-rfq">Not RFQ</span>
+                      {% endif %}
+                    </td>
+
+                    <td>
+                      <div class="confidence">
+                        {% if result.confidence is defined %}
+                          {{ "%.2f"|format(result.confidence) }}
+                        {% else %}
+                          —
+                        {% endif %}
+                      </div>
+                    </td>
+
+                    <td>
+                      {% if result.isRfq %}
+                        <div class="cell-title">{{ result.customer.name or "Unknown contact" }}</div>
+                        <div class="muted">{{ result.customer.email or "No email" }}</div>
+                        {% if result.customer.phone %}
+                          <div class="muted">{{ result.customer.phone }}</div>
+                        {% endif %}
+                      {% else %}
+                        <div class="cell-title">Sender</div>
+                        <div class="muted">{{ meta.get("from") or "Unknown sender" }}</div>
+                        {% if meta.get("subject") %}
+                          <div class="muted">{{ meta.get("subject") }}</div>
+                        {% endif %}
+                      {% endif %}
+                    </td>
+
+                    <td>
+                      {% if result.isRfq %}
+                        <div>{{ result.customer.company or "Unknown company" }}</div>
+                      {% else %}
+                        <span class="muted">Not extracted</span>
+                      {% endif %}
+                    </td>
+
+                    <td>
+                      {% if result.isRfq %}
+                        <div class="cell-title">Priority: {{ result.request.priority }}</div>
+                        <div class="muted">Due: {{ result.request.dueDate or "Not stated" }}</div>
+                        {% if result.request.specialInstructions %}
+                          <div class="part-prose">{{ result.request.specialInstructions }}</div>
+                        {% endif %}
+                      {% else %}
+                        <span class="muted" title="This email was not classified as an RFQ">No request</span>
+                      {% endif %}
+                    </td>
+
+                    <td>
+                      {% if result.isRfq %}
+                        {% if result.lineItems and result.lineItems|length > 0 %}
+                          <div class="line-items">
+                            {% for line in result.lineItems %}
+                              <div class="line-item">
+                                <div class="part-number">{{ line.partNumber }}</div>
+                                <div class="part-meta">
+                                  Qty: {{ line.quantity }}
+                                  {% if line.manufacturer %} · {{ line.manufacturer }}{% endif %}
+                                  {% if line.targetPrice is not none %} · Target: ${{ line.targetPrice }}{% endif %}
+                                </div>
+                                {% if line.description %}
+                                  <div class="part-prose">{{ line.description }}</div>
+                                {% endif %}
+                                {% if line.notes %}
+                                  <div class="part-prose">{{ line.notes }}</div>
+                                {% endif %}
+                              </div>
+                            {% endfor %}
+                          </div>
+                        {% else %}
+                          <span class="muted">No parts</span>
+                        {% endif %}
+                      {% else %}
+                        <span class="muted" title="No RFQ line items apply to this email">No parts</span>
+                      {% endif %}
+                    </td>
+
+                    <td class="review-cell">
+                      {% if result.isRfq %}
+                        {% if result.warnings and result.warnings|length > 0 %}
+                          <ul class="warning-list">
+                            {% for warning in result.warnings %}
+                              <li>{{ warning }}</li>
+                            {% endfor %}
+                          </ul>
+                        {% else %}
+                          <span class="muted">No warnings</span>
+                        {% endif %}
+                      {% else %}
+                        <div>{{ result.reason }}</div>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      </section>
+    </section>
+  </main>
+
+  <dialog id="review-dialog">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="modal-title">Review</div>
+        <div class="muted" id="modal-subtitle">Inspect ingestion details.</div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="copy-button" class="secondary-button">Copy</button>
+        <button type="button" id="close-button" class="secondary-button">Close</button>
+      </div>
+    </div>
+
+    <div class="modal-body">
+      <pre id="modal-output"></pre>
+    </div>
+  </dialog>
+
+  <script>
+    const uploadForm = document.getElementById("upload-form");
+    const fileInput = document.getElementById("file-input");
+    const uploadButton = document.getElementById("upload-button");
+    const progressPanel = document.getElementById("progress-panel");
+    const progressLabel = document.getElementById("progress-label");
+    const progressCount = document.getElementById("progress-count");
+    const progressBar = document.getElementById("progress-bar");
+    const progressList = document.getElementById("progress-list");
+
+    const reviewDialog = document.getElementById("review-dialog");
+    const modalTitle = document.getElementById("modal-title");
+    const modalSubtitle = document.getElementById("modal-subtitle");
+    const modalOutput = document.getElementById("modal-output");
+    const closeButton = document.getElementById("close-button");
+    const copyButton = document.getElementById("copy-button");
+
+    function setProgress(done, total) {
+      const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+      progressCount.textContent = `${done} / ${total}`;
+      progressBar.style.width = `${pct}%`;
+
+      if (done === total) {
+        progressLabel.textContent = "Finished processing files. Refreshing results…";
+      } else {
+        progressLabel.textContent = "Processing uploaded emails…";
+      }
+    }
+
+    function addProgressRow(fileName) {
+      const row = document.createElement("div");
+      row.className = "progress-item";
+
+      const name = document.createElement("div");
+      name.className = "progress-name";
+      name.textContent = fileName;
+
+      const state = document.createElement("div");
+      state.className = "progress-state";
+      state.textContent = "Queued";
+
+      row.appendChild(name);
+      row.appendChild(state);
+      progressList.appendChild(row);
+
+      return state;
+    }
+
+    async function uploadOneFile(file, stateEl) {
+      stateEl.textContent = "Processing";
+
+      const formData = new FormData();
+      formData.append("files", file);
+
+      const response = await fetch("/ingest-upload", {
+        method: "POST",
+        headers: {
+          "Accept": "application/json"
+        },
+        body: formData
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(text || `HTTP ${response.status}`);
+      }
+
+      const payload = await response.json();
+      const firstResult = payload.results && payload.results[0];
+
+      if (firstResult && firstResult.result) {
+        stateEl.textContent = firstResult.result.isRfq ? "Done · RFQ" : "Done · Not RFQ";
+      } else {
+        stateEl.textContent = "Done";
+      }
+
+      stateEl.classList.add("done");
+      return payload;
+    }
+
+    uploadForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const files = Array.from(fileInput.files || []);
+
+      if (files.length === 0) {
+        return;
+      }
+
+      uploadButton.disabled = true;
+      fileInput.disabled = true;
+      progressPanel.classList.add("active");
+      progressList.innerHTML = "";
+
+      let done = 0;
+      const total = files.length;
+      setProgress(done, total);
+
+      const jobs = files.map((file) => {
+        const stateEl = addProgressRow(file.name);
+
+        return uploadOneFile(file, stateEl)
+          .catch((error) => {
+            stateEl.textContent = "Failed";
+            stateEl.classList.add("failed");
+            console.error(`Failed to ingest ${file.name}`, error);
+          })
+          .finally(() => {
+            done += 1;
+            setProgress(done, total);
+          });
+      });
+
+      await Promise.all(jobs);
+
+      window.location.href = `/?processed=${done}&empty=0&failed=0`;
+    });
+
+    document.querySelectorAll("[data-content-id]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const contentId = button.getAttribute("data-content-id");
+        const kind = button.getAttribute("data-modal-kind");
+        const filename = button.getAttribute("data-filename") || "raw-email.eml";
+        const script = document.getElementById(contentId);
+
+        if (!script) {
+          return;
+        }
+
+        const rawContent = script.textContent.trim();
+
+        if (kind === "json") {
+          try {
+            const parsed = JSON.parse(rawContent);
+            modalOutput.textContent = JSON.stringify(parsed, null, 2);
+          } catch {
+            modalOutput.textContent = rawContent;
+          }
+
+          modalTitle.textContent = `Extraction · ${filename}`;
+          modalSubtitle.textContent = "Structured result ready for downstream review.";
+        } else {
+          try {
+            modalOutput.textContent = JSON.parse(rawContent);
+          } catch {
+            modalOutput.textContent = rawContent;
+          }
+
+          modalTitle.textContent = `Source · ${filename}`;
+          modalSubtitle.textContent = "Parsed customer email and attachment text used for extraction.";
+        }
+
+        reviewDialog.showModal();
+      });
+    });
+
+    closeButton.addEventListener("click", () => {
+      reviewDialog.close();
+    });
+
+    copyButton.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(modalOutput.textContent);
+      copyButton.textContent = "Copied";
+      setTimeout(() => {
+        copyButton.textContent = "Copy";
+      }, 1200);
+    });
+
+    const table = document.getElementById("results-table");
+    let activeSort = { key: null, direction: "asc" };
+
+    function sortRows(key) {
+      if (!table) {
+        return;
+      }
+
+      const tbody = table.querySelector("tbody");
+      const rows = Array.from(tbody.querySelectorAll("tr"));
+
+      if (activeSort.key === key) {
+        activeSort.direction = activeSort.direction === "asc" ? "desc" : "asc";
+      } else {
+        activeSort = { key, direction: "asc" };
+      }
+
+      const direction = activeSort.direction === "asc" ? 1 : -1;
+
+      rows.sort((a, b) => {
+        const aValue = a.dataset[key] || "";
+        const bValue = b.dataset[key] || "";
+
+        const aNumber = Number(aValue);
+        const bNumber = Number(bValue);
+
+        if (!Number.isNaN(aNumber) && !Number.isNaN(bNumber) && aValue !== "" && bValue !== "") {
+          return (aNumber - bNumber) * direction;
+        }
+
+        return aValue.localeCompare(bValue) * direction;
+      });
+
+      rows.forEach((row) => tbody.appendChild(row));
+
+      document.querySelectorAll(".sort-indicator").forEach((span) => {
+        span.textContent = "";
+      });
+
+      const activeHeader = document.querySelector(`th[data-sort-key="${key}"] .sort-indicator`);
+      if (activeHeader) {
+        activeHeader.textContent = activeSort.direction === "asc" ? "↑" : "↓";
+      }
+    }
+
+    document.querySelectorAll("th.sortable").forEach((header) => {
+      header.addEventListener("click", () => {
+        sortRows(header.dataset.sortKey);
+      });
+    });
+  </script>
+</body>
+</html>
