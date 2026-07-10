@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from pydantic import TypeAdapter, ValidationError
 
-from app.schemas import IngestResult
+from app.schemas import STUB_CONFIDENCE, IngestResult
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(PROJECT_ROOT / ".env")
@@ -282,11 +282,6 @@ def _normalize_priority(priority: str) -> str:
     if cleaned not in {"low", "medium", "high", "urgent"}:
         return "medium"
 
-    # In this app's contract, "high" is the default mapping for normal rush
-    # delivery. "urgent" is reserved for emergency-level language.
-    if cleaned == "urgent":
-        return "high"
-
     return cleaned
 
 
@@ -473,7 +468,7 @@ def _stub_result(source_text: str) -> IngestResult:
         return _RESULT_ADAPTER.validate_python(
             {
                 "isRfq": False,
-                "confidence": -1,
+                "confidence": STUB_CONFIDENCE,
                 "reason": "OPENAI_API_KEY was not set; stub detected likely non-RFQ language.",
             }
         )
@@ -482,7 +477,7 @@ def _stub_result(source_text: str) -> IngestResult:
         return _RESULT_ADAPTER.validate_python(
             {
                 "isRfq": True,
-                "confidence": -1,
+                "confidence": STUB_CONFIDENCE,
                 "customer": {
                     "name": None,
                     "email": None,
@@ -504,7 +499,7 @@ def _stub_result(source_text: str) -> IngestResult:
     return _RESULT_ADAPTER.validate_python(
         {
             "isRfq": False,
-            "confidence": -1,
+            "confidence": STUB_CONFIDENCE,
             "reason": "OPENAI_API_KEY was not set; stub classifier did not find strong RFQ language.",
         }
     )

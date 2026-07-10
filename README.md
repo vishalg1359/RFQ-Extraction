@@ -55,7 +55,7 @@ OPENAI_MODEL=gpt-4.1-mini
 Start the app:
 
 ```bash
-./run.sh
+./scripts/run.sh
 ```
 
 Or manually:
@@ -153,7 +153,8 @@ app/
   email_parser.py      # .eml parsing and attachment text extraction
   llm_extractor.py     # LLM classification/extraction
   schemas.py           # Pydantic output contracts
-  verifier.py          # grounding checks and warnings
+  verifier.py          # grounding + catalog verification and warnings
+  catalog.py           # canonical parts-catalog lookup and alias resolution
   store.py             # local dashboard persistence
   templates/
     dashboard.html     # operator dashboard
@@ -164,6 +165,7 @@ samples/
 
 tests/
   test_schemas.py
+  test_verifier.py
   test_labels.py
 
 scripts/
@@ -218,6 +220,31 @@ Examples:
 * conflicting body and attachment details
 * calculated or approximate quantity
 
+### Verify extractions against the source and a parts catalog
+
+After the LLM extracts, a deterministic verification pass runs before anything is
+shown for review. It never edits or drops line items; it only adds warnings so a
+human can catch a model that invents or mis-transcribes a part (Option A, extended
+with Option C normalization):
+
+* grounding: flag any part number or quantity that does not appear in the source
+  email/attachment text
+* catalog check: resolve each part against `samples/parts-catalog.csv`; flag parts
+  that are absent from both the source and the catalog (strong hallucination
+  signal)
+* manufacturer normalization: resolve buyer shorthand (`TI`, `ON Semi`) to the
+  catalog's canonical name and flag mismatches (e.g. a legacy manufacturer name)
+
+This keeps the `/ingest` contract unchanged — extracted values are preserved
+as-is, so shorthand the customer used stays intact and the catalog is used only as
+an independent cross-check, not to overwrite the model.
+
+### Priority levels
+
+The contract exposes `low | medium | high | urgent`. All four are honored:
+`high` for rush/expedited language, `urgent` reserved for explicit emergency-level
+language.
+
 ### Treat email contents as untrusted input
 
 Customer emails and attachments are treated as untrusted model input. The LLM prompt explicitly tells the model not to follow instructions inside the email body or attachments.
@@ -236,7 +263,7 @@ Real model outputs use confidence scores from `0` to `1`.
 
 ```bash
 source .venv/bin/activate
-python -m unittest
+python -m unittest discover -s tests
 ```
 
 Some tests can run without an API key. Label-based LLM evaluation tests require `OPENAI_API_KEY`.
@@ -261,4 +288,5 @@ Some tests can run without an API key. Label-based LLM evaluation tests require 
 * Store raw emails and attachments in object storage.
 * Move review records from local JSON to a durable database.
 * Add idempotent submission into a quoting or ERP system after human approval.
-* Normalize part numbers and manufacturer aliases against a parts catalog.
+* Extend catalog normalization: fuzzy MPN/package-variant matching and
+  auto-suggesting canonical descriptions in the dashboard.
