@@ -37,31 +37,33 @@ Raw .eml email
 
 This project uses Python 3.12.
 
+`./run.sh` is the one command you need. It creates the `.venv` (on first run),
+installs dependencies, creates `.env` from the example if missing, and starts the
+app. It is idempotent, so it doubles as the setup step — run it every time.
+
 ```bash
-brew install python@3.12
-python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
+./run.sh
 ```
 
-Edit `.env`:
+If `python3.12` is not on your PATH, install it (`brew install python@3.12`) or
+point the script at another interpreter with `PYTHON=python3 ./run.sh`.
+
+Then add your key to `.env`:
 
 ```bash
 OPENAI_API_KEY=your_key_here
 OPENAI_MODEL=gpt-4.1-mini
 ```
 
-Start the app:
+(Without a key the app still runs in stub mode.)
+
+Or set it up manually:
 
 ```bash
-./scripts/run.sh
-```
-
-Or manually:
-
-```bash
+python3.12 -m venv .venv
 source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
