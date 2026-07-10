@@ -55,7 +55,7 @@ OPENAI_MODEL=gpt-4.1-mini
 Start the app:
 
 ```bash
-./run.sh
+./scripts/run.sh
 ```
 
 Or manually:
@@ -236,7 +236,7 @@ Real model outputs use confidence scores from `0` to `1`.
 
 ```bash
 source .venv/bin/activate
-python -m unittest
+python -m unittest discover -s tests
 ```
 
 Some tests can run without an API key. Label-based LLM evaluation tests require `OPENAI_API_KEY`.

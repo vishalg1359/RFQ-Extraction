@@ -9,7 +9,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from app.email_parser import parse_eml
 from app.llm_extractor import extract_with_llm
-from app.schemas import IngestResult
+from app.schemas import STUB_CONFIDENCE, IngestResult
 from app.store import store
 from app.verifier import add_grounding_warnings
 
@@ -60,7 +60,7 @@ async def ingest_upload(request: Request, files: list[UploadFile] = File(...)):
 
         if not raw_bytes:
             empty += 1
-            result = _non_rfq_result(-1, "Uploaded file was empty")
+            result = _non_rfq_result(STUB_CONFIDENCE, "Uploaded file was empty")
             store.add(
                 result,
                 filename=file.filename,
@@ -76,7 +76,7 @@ async def ingest_upload(request: Request, files: list[UploadFile] = File(...)):
         except Exception as exc:
             failed += 1
             source_text = _safe_decode(raw_bytes)
-            result = _non_rfq_result(-1, f"Ingestion failed: {exc}")
+            result = _non_rfq_result(STUB_CONFIDENCE, f"Ingestion failed: {exc}")
             store.add(
                 result,
                 filename=file.filename,

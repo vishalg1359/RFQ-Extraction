@@ -5,6 +5,11 @@ from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 Priority = Literal["low", "medium", "high", "urgent"]
 
+# Real model confidence is 0..1. The value -1 is a reserved sentinel used by
+# no-key stub mode to signal "no real extraction happened" (see README).
+STUB_CONFIDENCE = -1.0
+_CONFIDENCE_FIELD = Field(ge=STUB_CONFIDENCE, le=1.0)
+
 
 class Customer(BaseModel):
     name: Optional[str] = None
@@ -47,7 +52,7 @@ class RfqResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     isRfq: Literal[True]
-    confidence: float = Field(ge=0.0, le=1.0)
+    confidence: float = _CONFIDENCE_FIELD
     customer: Customer
     request: RequestInfo
     lineItems: list[LineItem]
@@ -58,7 +63,7 @@ class NonRfqResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     isRfq: Literal[False]
-    confidence: float = Field(ge=0.0, le=1.0)
+    confidence: float = _CONFIDENCE_FIELD
     reason: str
 
 
