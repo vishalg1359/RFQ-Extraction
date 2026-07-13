@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -27,6 +28,12 @@ class BatchIngestResponse(BaseModel):
 app = FastAPI(title="RFQ Ingestion MVP")
 templates = Jinja2Templates(directory="app/templates")
 _RESULT_ADAPTER = TypeAdapter(IngestResult)
+
+# Bound on how many uploaded emails are processed at once. Each email's work is
+# dominated by a blocking LLM call, so processing a batch concurrently is a real
+# latency win; the cap keeps us from firing an unbounded number of parallel API
+# calls (rate limits) when someone drops in a large batch.
+_UPLOAD_CONCURRENCY = 5
 
 
 @app.post("/ingest", response_model=IngestResult)
@@ -57,41 +64,20 @@ async def ingest_upload(request: Request, files: list[UploadFile] = File(...)):
     if not files:
         raise HTTPException(status_code=400, detail="Upload at least one .eml file")
 
-    results: list[BatchIngestItem] = []
-    processed = 0
-    empty = 0
-    failed = 0
+    # Read the uploads first (fast, disk/network), then fan the per-email work
+    # out concurrently. Order is preserved because asyncio.gather returns results
+    # in the order the coroutines were passed in.
+    raw_items = [(file.filename, await file.read()) for file in files]
+    semaphore = asyncio.Semaphore(_UPLOAD_CONCURRENCY)
 
-    for file in files:
-        raw_bytes = await file.read()
+    outcomes = await asyncio.gather(
+        *(_process_upload(filename, raw_bytes, semaphore) for filename, raw_bytes in raw_items)
+    )
 
-        if not raw_bytes:
-            empty += 1
-            result = _non_rfq_result(STUB_CONFIDENCE, "Uploaded file was empty")
-            store.add(
-                result,
-                filename=file.filename,
-                source_text="",
-                source_meta={"from": None, "subject": None},
-            )
-            results.append(BatchIngestItem(filename=file.filename, result=result))
-            continue
-
-        try:
-            result = _process_email(raw_bytes, filename=file.filename)
-            processed += 1
-        except Exception as exc:
-            failed += 1
-            source_text = _safe_decode(raw_bytes)
-            result = _non_rfq_result(STUB_CONFIDENCE, f"Ingestion failed: {exc}")
-            store.add(
-                result,
-                filename=file.filename,
-                source_text=source_text,
-                source_meta=_extract_source_meta(source_text),
-            )
-
-        results.append(BatchIngestItem(filename=file.filename, result=result))
+    results = [item for _, item in outcomes]
+    processed = sum(1 for status, _ in outcomes if status == "processed")
+    empty = sum(1 for status, _ in outcomes if status == "empty")
+    failed = sum(1 for status, _ in outcomes if status == "failed")
 
     if _wants_html(request):
         return RedirectResponse(
@@ -142,6 +128,42 @@ async def dashboard(request: Request):
             "failed": request.query_params.get("failed"),
         },
     )
+
+
+async def _process_upload(
+    filename: str | None,
+    raw_bytes: bytes,
+    semaphore: asyncio.Semaphore,
+) -> tuple[str, BatchIngestItem]:
+    """Process one uploaded email, returning (status, item) for tallying.
+
+    The blocking extraction runs in a worker thread so a batch is handled
+    concurrently rather than one email blocking the next.
+    """
+    if not raw_bytes:
+        result = _non_rfq_result(STUB_CONFIDENCE, "Uploaded file was empty")
+        store.add(
+            result,
+            filename=filename,
+            source_text="",
+            source_meta={"from": None, "subject": None},
+        )
+        return "empty", BatchIngestItem(filename=filename, result=result)
+
+    async with semaphore:
+        try:
+            result = await asyncio.to_thread(_process_email, raw_bytes, filename)
+            return "processed", BatchIngestItem(filename=filename, result=result)
+        except Exception as exc:
+            source_text = _safe_decode(raw_bytes)
+            result = _non_rfq_result(STUB_CONFIDENCE, f"Ingestion failed: {exc}")
+            store.add(
+                result,
+                filename=filename,
+                source_text=source_text,
+                source_meta=_extract_source_meta(source_text),
+            )
+            return "failed", BatchIngestItem(filename=filename, result=result)
 
 
 def _process_email(raw_bytes: bytes, filename: str | None) -> IngestResult:
